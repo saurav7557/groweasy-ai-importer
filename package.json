@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@google/genai": "^2.10.0",
     "axios": "^1.18.1",
     "papaparse": "^5.5.4",
     "react-dropzone": "^15.0.0"
