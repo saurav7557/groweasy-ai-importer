@@ -183,7 +183,7 @@ export function UploadCard({
               </Button>
 
               <p className="mt-6 text-xs text-muted-foreground">
-                CSV only • Maximum 20 MB
+                CSV only - Maximum 20 MB
               </p>
 
               {error && (

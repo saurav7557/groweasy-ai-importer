@@ -1,12 +1,16 @@
+import { LoaderCircle } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 
 interface ConfirmImportButtonProps {
   disabled?: boolean;
+  isLoading?: boolean;
   onConfirm?: () => void;
 }
 
 export function ConfirmImportButton({
   disabled = false,
+  isLoading = false,
   onConfirm,
 }: ConfirmImportButtonProps) {
   return (
@@ -15,10 +19,17 @@ export function ConfirmImportButton({
         type="button"
         size="lg"
         className="w-full sm:w-auto"
-        disabled={disabled}
+        disabled={disabled || isLoading}
         onClick={onConfirm}
       >
-        Confirm Import
+        {isLoading ? (
+          <>
+            <LoaderCircle className="size-4 animate-spin" />
+            Importing...
+          </>
+        ) : (
+          "Confirm Import"
+        )}
       </Button>
     </div>
   );

@@ -20,7 +20,7 @@ export function Hero({ className }: HeroProps) {
         </h1>
         <p className="mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-muted-foreground sm:mt-8 sm:text-xl">
           Upload a spreadsheet and let AI map your columns to the right CRM
-          fields—no manual setup, no guesswork.
+          fields - no manual setup, no guesswork.
         </p>
       </div>
     </section>

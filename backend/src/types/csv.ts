@@ -4,8 +4,3 @@ export interface CsvPreviewResponse {
   totalRows: number;
   totalColumns: number;
 }
-
-export interface ApiErrorResponse {
-  error: string;
-  code?: string;
-}

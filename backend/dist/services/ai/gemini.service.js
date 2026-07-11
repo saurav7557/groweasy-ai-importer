@@ -1,14 +1,28 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.generateContent = generateContent;
-const generative_ai_1 = require("@google/generative-ai");
 const env_1 = require("../../config/env");
-const genAI = new generative_ai_1.GoogleGenerativeAI(env_1.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash",
-});
 async function generateContent(prompt) {
-    const result = await model.generateContent(prompt);
-    const response = result.response;
-    return response.text();
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env_1.env.GEMINI_API_KEY}`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            contents: [
+                {
+                    parts: [
+                        {
+                            text: prompt,
+                        },
+                    ],
+                },
+            ],
+        }),
+    });
+    if (!response.ok) {
+        throw new Error(await response.text());
+    }
+    const json = await response.json();
+    return json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
 }

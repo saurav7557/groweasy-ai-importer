@@ -3,6 +3,7 @@ import express from "express";
 
 import { errorHandler } from "./middleware/error-handler";
 import { apiRouter } from "./routes/index";
+import { createSuccessResponse } from "./types/api";
 
 export function createApp() {
   const app = express();
@@ -11,7 +12,9 @@ export function createApp() {
   app.use(express.json());
 
   app.get("/health", (_request, response) => {
-    response.status(200).json({ status: "ok" });
+    response.status(200).json(createSuccessResponse("Service is healthy.", {
+      status: "ok",
+    }));
   });
 
   app.use("/api", apiRouter);
