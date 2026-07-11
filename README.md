@@ -21,7 +21,7 @@ LeadMapper AI uploads arbitrary CSVs, previews the first 10 rows, stores the ful
 - 10-row preview while retaining the complete dataset for import
 - Full dataset import through `importId`
 - Arbitrary header mapping into the GrowEasy CRM schema
-- AIProvider abstraction with OpenAI and deterministic mock providers
+- AIProvider abstraction with OpenAI, Groq, and deterministic mock providers
 - AI batch processing with retry and exponential backoff
 - Real backend-driven import progress through asynchronous jobs
 - Frontend polling that stops on completion, failure, and unmount
@@ -56,7 +56,7 @@ flowchart TD
 
 ## AI Prompt Engineering
 
-The OpenAI provider prompt focuses on semantic inference across arbitrary headers and row values. It asks the model to infer names, emails, phones, locations, source campaigns, statuses, notes, and descriptions even when column names differ from the target CRM schema.
+The OpenAI and Groq providers use the same extraction prompt focused on semantic inference across arbitrary headers and row values. It asks the model to infer names, emails, phones, locations, source campaigns, statuses, notes, and descriptions even when column names differ from the target CRM schema.
 
 The prompt enforces:
 
@@ -206,9 +206,12 @@ IMPORT_TTL_MS=1800000
 IMPORT_JOB_TTL_MS=1800000
 OPENAI_MODEL=gpt-4o-mini
 OPENAI_API_KEY=
+GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_API_KEY=
 ```
 
 Set `OPENAI_API_KEY` only when `AI_PROVIDER=openai`.
+Set `GROQ_API_KEY` only when `AI_PROVIDER=groq`.
 
 Vercel frontend:
 
@@ -235,7 +238,15 @@ OPENAI_API_KEY=sk-...
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-The production AI architecture supports OpenAI through the AIProvider abstraction. The deterministic mock provider is retained for local testing and quota-independent demonstration.
+Use Groq through its OpenAI-compatible API:
+
+```bash
+AI_PROVIDER=groq
+GROQ_API_KEY=gsk_...
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+
+The production AI architecture supports OpenAI and Groq through the AIProvider abstraction. The deterministic mock provider is retained for local testing and quota-independent demonstration. Providers never silently fall back to mock; if a production provider fails after retry exhaustion, the affected batch is reported as skipped with a batch error.
 
 ## Docker
 

@@ -11,6 +11,7 @@ import {
   clearImportStoreForTests,
   getImportDataset,
 } from "../services/upload-store.service";
+import { createAIProvider } from "../services/ai/provider.factory";
 import { MockProvider } from "../services/ai/mock.provider";
 import { importLeads } from "../services/import/import.service";
 import { validateResponse } from "../services/validator/response.validator";
@@ -45,7 +46,10 @@ function buildSourceRows(headers: string[], rows: string[][]): Record<string, st
 test.afterEach(() => {
   clearImportStoreForTests();
   clearImportJobStoreForTests();
+  env.AI_PROVIDER = "mock";
   env.AI_BATCH_SIZE = 20;
+  env.GROQ_API_KEY = "";
+  env.GROQ_MODEL = "llama-3.3-70b-versatile";
 });
 
 test("CSV upload returns only preview rows but retains all rows in import store", () => {
@@ -208,6 +212,25 @@ test("multiple emails and phones keep primary fields and append extras to crm_no
   assert.equal(result[0]?.mobile_without_country_code, "9988776655");
   assert.match(result[0]?.crm_note ?? "", /Additional email: anita.work@example.com/);
   assert.match(result[0]?.crm_note ?? "", /Additional phone: \+91 9988776644/);
+});
+
+test("provider factory selects Groq provider when AI_PROVIDER is groq", () => {
+  env.AI_PROVIDER = "groq";
+  env.GROQ_API_KEY = "test-groq-key";
+
+  const provider = createAIProvider();
+
+  assert.equal(provider.name, "groq");
+});
+
+test("provider factory fails fast when Groq API key is missing", () => {
+  env.AI_PROVIDER = "groq";
+  env.GROQ_API_KEY = "";
+
+  assert.throws(
+    () => createAIProvider(),
+    /GROQ_API_KEY is required when AI_PROVIDER=groq/
+  );
 });
 
 async function startTestServer(): Promise<{

@@ -12,6 +12,8 @@ services:
       IMPORT_JOB_TTL_MS: ${IMPORT_JOB_TTL_MS:-1800000}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
 
   frontend:
     build:
