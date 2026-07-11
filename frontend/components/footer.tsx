@@ -14,7 +14,7 @@ export function Footer({ className }: FooterProps) {
     >
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <p className="text-center text-sm text-muted-foreground">
-          Built for GrowEasy Assignment - AI Powered CSV Importer
+            AI Powered CSV Importer
         </p>
       </div>
     </footer>
