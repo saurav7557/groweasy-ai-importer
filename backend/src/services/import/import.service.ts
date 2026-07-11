@@ -1,5 +1,5 @@
 import { env } from "../../config/env";
-import type { CRMRecord, ImportResult } from "../../types/crm";
+import type { CRMRecord, ImportProgress, ImportResult } from "../../types/crm";
 import { MAX_AI_RETRY_ATTEMPTS } from "../../utils/constants";
 import { createAIProvider } from "../ai/provider.factory";
 import { createBatches } from "../batch/batch.service";
@@ -32,12 +32,36 @@ function getErrorMessage(error: unknown): string {
 }
 
 export async function importLeads(
-  rows: Record<string, string>[]
+  rows: Record<string, string>[],
+  onProgress?: (progress: ImportProgress) => void
 ): Promise<ImportResult> {
   const provider = createAIProvider();
   const batches = createBatches(rows, getBatchSize());
   const records: CRMRecord[] = [];
   const batchErrors: string[] = [];
+  let processedRecords = 0;
+  let processedBatches = 0;
+
+  function emitProgress(): void {
+    const progress =
+      batches.length === 0
+        ? 100
+        : Math.round((processedBatches / batches.length) * 100);
+
+    onProgress?.({
+      processedRecords,
+      totalRecords: rows.length,
+      processedBatches,
+      totalBatches: batches.length,
+      imported: records.length,
+      skipped: processedRecords - records.length,
+      progress,
+    });
+  }
+
+  if (rows.length === 0) {
+    emitProgress();
+  }
 
   for (const [index, batch] of batches.entries()) {
     try {
@@ -63,6 +87,10 @@ export async function importLeads(
       const message = `Batch ${index + 1} failed after retries: ${getErrorMessage(error)}`;
       console.error(message);
       batchErrors.push(message);
+    } finally {
+      processedBatches += 1;
+      processedRecords += batch.length;
+      emitProgress();
     }
   }
 

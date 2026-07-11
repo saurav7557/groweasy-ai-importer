@@ -47,4 +47,30 @@ export interface ImportResult {
   batchErrors: string[];
 }
 
+export type ImportJobStatus =
+  | "pending"
+  | "processing"
+  | "completed"
+  | "failed";
+
+export interface ImportJobSnapshot {
+  jobId: string;
+  importId: string;
+  status: ImportJobStatus;
+  totalRecords: number;
+  processedRecords: number;
+  totalBatches: number;
+  processedBatches: number;
+  progress: number;
+  imported: number;
+  skipped: number;
+  records?: CRMRecord[];
+  batchErrors?: string[];
+  error?: string;
+}
+
+export interface StartImportResponse {
+  jobId: string;
+}
+
 export const CSV_UPLOAD_FIELD = "file";

@@ -44,3 +44,28 @@ export interface ImportResult {
   records: CRMRecord[];
   batchErrors: string[];
 }
+
+export type ImportJobStatus = "pending" | "processing" | "completed" | "failed";
+
+export interface ImportProgress {
+  processedRecords: number;
+  totalRecords: number;
+  processedBatches: number;
+  totalBatches: number;
+  imported: number;
+  skipped: number;
+  progress: number;
+}
+
+export interface ImportJobSnapshot extends ImportProgress {
+  jobId: string;
+  importId: string;
+  status: ImportJobStatus;
+  records?: CRMRecord[];
+  batchErrors?: string[];
+  error?: string;
+}
+
+export interface StartImportResult {
+  jobId: string;
+}

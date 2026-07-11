@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { Server } from "node:http";
 import test from "node:test";
 import { Readable } from "node:stream";
 
+import { createApp } from "../app";
 import { env } from "../config/env";
 import { processCsvUpload } from "../services/upload.service";
+import { clearImportJobStoreForTests } from "../services/import-job-store.service";
 import {
   clearImportStoreForTests,
   getImportDataset,
@@ -41,6 +44,8 @@ function buildSourceRows(headers: string[], rows: string[][]): Record<string, st
 
 test.afterEach(() => {
   clearImportStoreForTests();
+  clearImportJobStoreForTests();
+  env.AI_BATCH_SIZE = 20;
 });
 
 test("CSV upload returns only preview rows but retains all rows in import store", () => {
@@ -55,6 +60,48 @@ test("CSV upload returns only preview rows but retains all rows in import store"
   assert.equal(preview.rows.length, 10);
   assert.equal(preview.totalRows, 25);
   assert.equal(stored?.rows.length, 25);
+});
+
+test("CSV upload preserves arbitrary headers and rejects empty CSV files", () => {
+  const preview = processCsvUpload(createCsvFile([
+    "Strange Name,Best Email,WhatsApp Number,Custom Campaign",
+    "Asha,asha@example.com,+91 9876543210,Eden",
+  ].join("\n")));
+
+  assert.deepEqual(preview.headers, [
+    "Strange Name",
+    "Best Email",
+    "WhatsApp Number",
+    "Custom Campaign",
+  ]);
+
+  assert.throws(
+    () => processCsvUpload(createCsvFile("   \n")),
+    /CSV file is empty/
+  );
+
+  assert.throws(
+    () => processCsvUpload(createCsvFile('name,email\n"Broken,broken@example.com')),
+    /Quoted field unterminated|parse/i
+  );
+});
+
+test("incremental CSV parsing processes rows larger than one parser chunk", () => {
+  const rows = Array.from({ length: 1800 }, (_, index) => {
+    const note = `Interested in large apartment ${index + 1} `.repeat(4);
+    return `Lead ${index + 1},lead${index + 1}@example.com,+91 98765${String(index).padStart(5, "0")},${note}`;
+  });
+  const preview = processCsvUpload(createCsvFile([
+    "cust_nm,primary_mail,whatsapp_no,remarks",
+    ...rows,
+  ].join("\n")));
+  const stored = getImportDataset(preview.importId);
+
+  assert.equal(preview.rows.length, 10);
+  assert.equal(preview.totalRows, 1800);
+  assert.equal(stored?.rows.length, 1800);
+  assert.equal(stored?.rows[0]?.[0], "Lead 1");
+  assert.equal(stored?.rows[1799]?.[0], "Lead 1800");
 });
 
 test("confirm import pipeline processes the complete stored dataset, not preview rows", async () => {
@@ -161,4 +208,176 @@ test("multiple emails and phones keep primary fields and append extras to crm_no
   assert.equal(result[0]?.mobile_without_country_code, "9988776655");
   assert.match(result[0]?.crm_note ?? "", /Additional email: anita.work@example.com/);
   assert.match(result[0]?.crm_note ?? "", /Additional phone: \+91 9988776644/);
+});
+
+async function startTestServer(): Promise<{
+  server: Server;
+  baseUrl: string;
+}> {
+  const app = createApp();
+  const server = app.listen(0);
+
+  await new Promise<void>((resolve) => {
+    server.once("listening", resolve);
+  });
+
+  const address = server.address();
+
+  if (!address || typeof address === "string") {
+    throw new Error("Unable to start test server.");
+  }
+
+  return {
+    server,
+    baseUrl: `http://127.0.0.1:${address.port}`,
+  };
+}
+
+async function closeTestServer(server: Server): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
+
+async function waitForCompletedJob(baseUrl: string, jobId: string) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const response = await fetch(`${baseUrl}/api/import/${jobId}/status`);
+    const payload = await response.json();
+
+    if (payload.data?.status === "completed") {
+      return payload.data;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+
+  throw new Error("Import job did not complete in time.");
+}
+
+test("POST /api/import returns 202 with a jobId and status endpoint completes with full dataset", async () => {
+  env.AI_BATCH_SIZE = 5;
+
+  const rows = Array.from({ length: 25 }, (_, index) =>
+    `Lead ${index + 1},lead${index + 1}@example.com,+91 98765432${String(index).padStart(2, "0")},Interested,Eden Park`
+  );
+  const preview = processCsvUpload(createCsvFile([
+    "cust_nm,primary_mail,whatsapp_no,remarks,project",
+    ...rows,
+  ].join("\n")));
+  const { server, baseUrl } = await startTestServer();
+
+  try {
+    const response = await fetch(`${baseUrl}/api/import`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        importId: preview.importId,
+      }),
+    });
+    const payload = await response.json();
+
+    assert.equal(response.status, 202);
+    assert.equal(payload.success, true);
+    assert.equal(typeof payload.data.jobId, "string");
+
+    const completed = await waitForCompletedJob(baseUrl, payload.data.jobId);
+
+    assert.equal(completed.status, "completed");
+    assert.equal(completed.progress, 100);
+    assert.equal(completed.totalRecords, 25);
+    assert.equal(completed.processedRecords, 25);
+    assert.equal(completed.totalBatches, 5);
+    assert.equal(completed.processedBatches, 5);
+    assert.equal(completed.imported, 25);
+    assert.equal(completed.records.length, 25);
+  } finally {
+    await closeTestServer(server);
+  }
+});
+
+test("GET /api/import/:jobId/status returns 404 for unknown jobs", async () => {
+  const { server, baseUrl } = await startTestServer();
+
+  try {
+    const response = await fetch(
+      `${baseUrl}/api/import/00000000-0000-4000-8000-000000000000/status`
+    );
+    const payload = await response.json();
+
+    assert.equal(response.status, 404);
+    assert.equal(payload.success, false);
+  } finally {
+    await closeTestServer(server);
+  }
+});
+
+test("import progress increases after each actual batch", async () => {
+  env.AI_BATCH_SIZE = 2;
+  const progressEvents: number[] = [];
+
+  const result = await importLeads(
+    Array.from({ length: 5 }, (_, index) => ({
+      cust_nm: `Lead ${index + 1}`,
+      primary_mail: `lead${index + 1}@example.com`,
+    })),
+    (progress) => {
+      progressEvents.push(progress.processedBatches);
+    }
+  );
+
+  assert.deepEqual(progressEvents, [1, 2, 3]);
+  assert.equal(result.imported, 5);
+});
+
+test("failed exhausted batches count rows as skipped and create batch errors", async () => {
+  env.AI_BATCH_SIZE = 2;
+  const originalTransformRows = MockProvider.prototype.transformRows;
+
+  MockProvider.prototype.transformRows = async () => {
+    throw new Error("503 provider timeout");
+  };
+
+  try {
+    const progressEvents: Array<{
+      processedRecords: number;
+      processedBatches: number;
+      skipped: number;
+    }> = [];
+    const result = await importLeads(
+      Array.from({ length: 3 }, (_, index) => ({
+        cust_nm: `Lead ${index + 1}`,
+        primary_mail: `lead${index + 1}@example.com`,
+      })),
+      (progress) => {
+        progressEvents.push({
+          processedRecords: progress.processedRecords,
+          processedBatches: progress.processedBatches,
+          skipped: progress.skipped,
+        });
+      }
+    );
+
+    assert.equal(result.imported, 0);
+    assert.equal(result.skipped, 3);
+    assert.equal(result.batchErrors.length, 2);
+    assert.deepEqual(progressEvents, [
+      {
+        processedRecords: 2,
+        processedBatches: 1,
+        skipped: 2,
+      },
+      {
+        processedRecords: 3,
+        processedBatches: 2,
+        skipped: 3,
+      },
+    ]);
+  } finally {
+    MockProvider.prototype.transformRows = originalTransformRows;
+  }
 });

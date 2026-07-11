@@ -1,7 +1,9 @@
 import type {
   ApiResponse,
   CsvPreviewResponse,
+  ImportJobSnapshot,
   ImportResult,
+  StartImportResponse,
 } from "@/types/csv";
 import { CSV_UPLOAD_FIELD } from "@/types/csv";
 
@@ -86,4 +88,33 @@ export async function importCsvById(importId: string): Promise<ImportResult> {
   return postJson<ImportResult>("/api/import", {
     importId,
   });
+}
+
+export async function startImport(
+  importId: string
+): Promise<StartImportResponse> {
+  return postJson<StartImportResponse>("/api/import", {
+    importId,
+  });
+}
+
+export async function getImportStatus(
+  jobId: string
+): Promise<ImportJobSnapshot> {
+  const response = await fetch(`${API_BASE_URL}/api/import/${jobId}/status`);
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const payload = (await response.json()) as ApiResponse<ImportJobSnapshot>;
+
+  if (!payload.success || !payload.data) {
+    throw new ApiRequestError(
+      payload.message || "Unable to retrieve import status.",
+      response.status
+    );
+  }
+
+  return payload.data;
 }

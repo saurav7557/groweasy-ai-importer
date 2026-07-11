@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -72,20 +73,23 @@ export function Navbar({
         className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between px-4 sm:h-16 sm:px-6 lg:px-8"
       >
         <LeadMapperLogo />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          render={
-            <a
-              href={githubUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="View source on GitHub"
-            />
-          }
-        >
-          <GitHubIcon />
-        </Button>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            render={
+              <a
+                href={githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="View source on GitHub"
+              />
+            }
+          >
+            <GitHubIcon />
+          </Button>
+        </div>
       </nav>
     </header>
   );

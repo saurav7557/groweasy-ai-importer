@@ -9,5 +9,8 @@ export const env = {
   AI_PROVIDER: process.env.AI_PROVIDER || "mock",
   AI_BATCH_SIZE: Number(process.env.AI_BATCH_SIZE || "20"),
   IMPORT_TTL_MS: Number(process.env.IMPORT_TTL_MS || String(30 * 60 * 1000)),
+  IMPORT_JOB_TTL_MS: Number(
+    process.env.IMPORT_JOB_TTL_MS || String(30 * 60 * 1000)
+  ),
   NODE_ENV: process.env.NODE_ENV || "development",
 };

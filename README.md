@@ -1,80 +1,80 @@
-# GrowEasy AI-Powered CSV Importer
+# LeadMapper AI
 
-## Overview
-
-GrowEasy AI Importer solves the assignment's core problem: arbitrary CSV schemas are semantically mapped into a canonical GrowEasy CRM format using an AI extraction layer.
-
-The goal is not just CSV parsing. The application accepts messy CSV exports from sources such as Facebook Leads, Google Ads, real estate CRMs, agency reports, Excel files, and hand-made spreadsheets, then infers CRM fields from arbitrary headers and row context.
+AI-Powered CSV Importer for GrowEasy CRM
 
 ## Live Demo
 
-Frontend: https://groweasy-ai-importer-five-rho.vercel.app/
+- Frontend: https://groweasy-ai-importer-five-rho.vercel.app
+- Backend: https://groweasy-ai-importer-1d9u.onrender.com
 
-Backend: https://groweasy-ai-importer-1d9u.onrender.com/
+## Assignment Problem
+
+CSV files from lead vendors rarely share a schema. One file may use `cust_nm`, another may use `client`, and another may bury the useful contact details inside notes. The challenge is semantic CRM field mapping, not basic CSV parsing.
+
+LeadMapper AI uploads arbitrary CSVs, previews the first 10 rows, stores the full dataset behind an `importId`, then processes the complete file through a backend import job.
 
 ## Features
 
-- Drag and drop CSV upload
-- CSV file validation and 20 MB upload limit
-- Responsive first-10-row preview
-- Full-file import using a backend import ID
-- AI provider abstraction with mock and OpenAI providers
-- Semantic field mapping for arbitrary headers
-- Batch processing with configurable batch size
-- Transient AI retry with exponential backoff
-- Runtime AI output validation with Zod
-- Invalid lead skipping when neither email nor phone exists
-- Results dashboard
-- Complete canonical CRM JSON export
-- Sample CSV files for evaluation
-- Deployed frontend and backend
+- Drag and drop CSV upload with file picker fallback
+- CSV validation and 20 MB upload limit
+- Incremental/chunk-based CSV parsing with PapaParse
+- 10-row preview while retaining the complete dataset for import
+- Full dataset import through `importId`
+- Arbitrary header mapping into the GrowEasy CRM schema
+- AIProvider abstraction with OpenAI and deterministic mock providers
+- AI batch processing with retry and exponential backoff
+- Real backend-driven import progress through asynchronous jobs
+- Frontend polling that stops on completion, failure, and unmount
+- Strict CRM validation and invalid lead skipping
+- Virtualized large results table with `@tanstack/react-virtual`
+- Dark mode with `next-themes`
+- Export JSON for all imported records
+- Responsive UI
+- Backend unit/integration tests
+- Dockerfiles and Docker Compose
+- Vercel frontend and Render backend deployment configuration
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  A["CSV Upload"] --> B["Upload API"]
-  B --> C["CSV Validator"]
-  C --> D["CSV Parser"]
-  D --> E["Temporary Import Store"]
-  E --> F["Preview: first 10 rows"]
-  F --> G["Confirm Import with importId"]
-  G --> H["Import API"]
-  H --> I["Batch Service"]
-  I --> J["AI Provider"]
-  J --> K["Prompt Engineering"]
-  K --> L["Zod Validation"]
-  L --> M["CRM Normalization"]
-  M --> N["Results Page"]
+  A["CSV Upload"] --> B["Multer"]
+  B --> C["Incremental CSV Parser"]
+  C --> D["Temporary Import Store"]
+  D --> E["Preview"]
+  E --> F["Confirm Import"]
+  F --> G["Import Job"]
+  G --> H["Batch Processor"]
+  H --> I["AIProvider"]
+  I --> J["Retry"]
+  J --> K["Zod Validation"]
+  K --> L["Job Progress Store"]
+  L --> M["Frontend Polling"]
+  M --> N["Virtualized Results Table"]
   N --> O["Export JSON"]
 ```
 
-## AI Extraction Strategy
+## AI Prompt Engineering
 
-The extraction layer is designed around semantic inference rather than fixed column names.
+The OpenAI provider prompt focuses on semantic inference across arbitrary headers and row values. It asks the model to infer names, emails, phones, locations, source campaigns, statuses, notes, and descriptions even when column names differ from the target CRM schema.
 
-It considers:
+The prompt enforces:
 
-- Header names such as `cust_nm`, `primary_mail`, `whatsapp_no`, `lead_stage`
-- Values such as emails, phone numbers, project names, and status phrases
-- Row context such as notes, remarks, campaigns, and real estate project names
+- Exact 15-field GrowEasy CRM output
+- Strict JSON-only response
+- `crm_status` restricted to `GOOD_LEAD_FOLLOW_UP`, `DID_NOT_CONNECT`, `BAD_LEAD`, or `SALE_DONE`
+- `data_source` restricted to known GrowEasy campaign values or empty string
+- Multiple email handling by keeping the primary email and placing extras in `crm_note`
+- Multiple phone handling by keeping the primary phone and placing extras in `crm_note`
+- `crm_note` fallback for useful unmapped context
+- Invalid lead exclusion when both email and phone are missing
+- Few-shot examples for messy headers and real estate lead context
 
-The prompt instructs the model to:
-
-- Return strict JSON only
-- Use the exact GrowEasy CRM schema
-- Avoid hallucinating missing values
-- Use empty strings when confidence is low
-- Enforce CRM status and data source enums
-- Put extra emails and phones in `crm_note`
-- Skip records with neither email nor phone
-- Preserve useful original notes
-
-Server-side validation still runs after AI output. The backend does not trust raw model output.
+Server-side Zod validation still runs after provider output. The backend does not trust raw model responses.
 
 ## CRM Schema
 
-Every exported CRM record contains exactly these fields:
+Every exported CRM record contains these 15 fields:
 
 - `created_at`
 - `name`
@@ -92,99 +92,87 @@ Every exported CRM record contains exactly these fields:
 - `possession_time`
 - `description`
 
-Allowed `crm_status` values:
+## Bonus Features
 
-- `GOOD_LEAD_FOLLOW_UP`
-- `DID_NOT_CONNECT`
-- `BAD_LEAD`
-- `SALE_DONE`
+- [x] Drag & Drop
+- [x] Real AI Processing Progress
+- [x] Incremental CSV Parsing
+- [x] AI Batch Retry
+- [x] Virtualized Results Table
+- [x] Dark Mode
+- [x] Unit Tests
+- [x] Docker Setup
+- [x] Vercel + Render Deployment
+- [x] Detailed README
 
-Allowed `data_source` values:
+## API Documentation
 
-- `leads_on_demand`
-- `meridian_tower`
-- `eden_park`
-- `varah_swamy`
-- `sarjapur_plots`
-- empty string when no confident match exists
+### GET `/health`
 
-## AI Provider Architecture
+Returns backend health.
 
-The import service depends on an `AIProvider` interface, not directly on an SDK.
+### POST `/api/upload`
 
-Supported providers:
+Multipart form upload with the CSV file in field `file`.
 
-- `AI_PROVIDER=mock`: deterministic local/demo fallback using heuristic semantic mapping
-- `AI_PROVIDER=openai`: real OpenAI extraction provider
+Response data:
 
-The mock provider is not presented as real AI. It exists for local development, testing, and demos when external quota is unavailable. If `AI_PROVIDER=openai` is configured and OpenAI fails, the backend reports the batch failure instead of silently falling back to mock.
+```json
+{
+  "importId": "uuid",
+  "fileName": "leads.csv",
+  "headers": ["cust_nm", "primary_mail"],
+  "rows": [["Asha", "asha@example.com"]],
+  "totalRows": 1000,
+  "totalColumns": 2
+}
+```
 
-## Batch Processing and Retry
+`rows` contains preview rows only. The backend import store keeps the complete dataset until confirm import.
 
-CSV rows are processed in sequential batches.
+### POST `/api/import`
 
-Environment variable:
+Starts an asynchronous import job and returns immediately.
 
-- `AI_BATCH_SIZE=20`
+```json
+{
+  "importId": "uuid"
+}
+```
 
-Transient AI failures are retried up to 3 total attempts with exponential backoff. The importer retries likely transient failures such as rate limits, 5xx errors, timeouts, and network failures.
-
-If one batch fails after retries, the import continues with later batches. Failed batch rows are counted as skipped and batch errors are returned in the API envelope.
-
-## API Endpoints
-
-### GET /health
-
-Response:
+Response status: `202`
 
 ```json
 {
   "success": true,
-  "message": "Service is healthy.",
+  "message": "Import processing started.",
   "data": {
-    "status": "ok"
+    "jobId": "uuid"
   },
   "errors": []
 }
 ```
 
-### POST /api/upload
+### GET `/api/import/:jobId/status`
 
-Accepts one CSV file in multipart form field `file`.
-
-Response data:
+Returns job progress. Completed jobs include `records` and `batchErrors`.
 
 ```json
 {
-  "importId": "4da82f03-55e7-4b3e-a8e7-8b5f2d7f0d41",
-  "fileName": "leads.csv",
-  "headers": ["cust_nm", "primary_mail", "whatsapp_no"],
-  "rows": [["Rahul", "rahul@example.com", "+91 9876543210"]],
-  "totalRows": 23220,
-  "totalColumns": 3
-}
-```
-
-`rows` contains preview rows only. The backend temporary import store retains all parsed rows for the confirm import step.
-
-### POST /api/import
-
-Request:
-
-```json
-{
-  "importId": "4da82f03-55e7-4b3e-a8e7-8b5f2d7f0d41"
-}
-```
-
-Response data:
-
-```json
-{
-  "imported": 100,
-  "skipped": 5,
-  "records": [],
-  "batchErrors": []
+  "success": true,
+  "message": "Import job status retrieved.",
+  "data": {
+    "jobId": "uuid",
+    "status": "processing",
+    "totalRecords": 1000,
+    "processedRecords": 720,
+    "totalBatches": 50,
+    "processedBatches": 36,
+    "progress": 72,
+    "imported": 710,
+    "skipped": 10
+  },
+  "errors": []
 }
 ```
 
@@ -208,61 +196,105 @@ npm run dev
 
 ## Environment Variables
 
-Backend:
+Render backend:
 
 ```bash
 PORT=5000
 AI_PROVIDER=mock
 AI_BATCH_SIZE=20
 IMPORT_TTL_MS=1800000
-OPENAI_API_KEY=
+IMPORT_JOB_TTL_MS=1800000
 OPENAI_MODEL=gpt-4o-mini
+OPENAI_API_KEY=
+```
+
+Set `OPENAI_API_KEY` only when `AI_PROVIDER=openai`.
+
+Vercel frontend:
+
+```bash
+BACKEND_URL=https://groweasy-ai-importer-1d9u.onrender.com
+NEXT_PUBLIC_GITHUB_URL=<repository-url>
+```
+
+Do not put `OPENAI_API_KEY` in Vercel frontend environment variables.
+
+## AI Provider Configuration
+
+Use the deterministic mock provider for local testing and quota-independent demos:
+
+```bash
+AI_PROVIDER=mock
+```
+
+Use OpenAI through the provider abstraction:
+
+```bash
+AI_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+OPENAI_MODEL=gpt-4o-mini
+```
+
+The production AI architecture supports OpenAI through the AIProvider abstraction. The deterministic mock provider is retained for local testing and quota-independent demonstration.
+
+## Docker
+
+```bash
+docker compose up --build
+```
+
+The browser calls the frontend at `http://localhost:3000`. The frontend proxies `/api/*` to the backend container through `BACKEND_URL=http://backend:5000`, so internal Docker hostnames are not exposed to browser JavaScript.
+
+## Testing
+
+Backend:
+
+```bash
+cd backend
+npm run build
+npm test
 ```
 
 Frontend:
 
 ```bash
-BACKEND_URL=https://groweasy-ai-importer-1d9u.onrender.com
+cd frontend
+npm run lint
+npm run build
 ```
-
-No provider API key should ever be exposed to the frontend.
-
-## Running Tests
-
-```bash
-cd backend
-npm test
-```
-
-The focused test suite verifies:
-
-- Preview returns 10 rows while the backend retains the full CSV
-- Confirm import processes the complete uploaded dataset
-- Arbitrary headers map through the provider architecture
-- Invalid records without email or phone are skipped
-- CRM status and data source values are whitelisted
-- Multiple emails and phones are handled deterministically
 
 ## Deployment
 
-Frontend: Vercel
+- Frontend: Vercel
+- Backend: Render
 
-Backend: Render
+The frontend uses Next.js rewrites through `BACKEND_URL`. The backend owns provider credentials, CORS, upload parsing, import jobs, and OpenAI access.
 
-Render must provide backend environment variables. Vercel should only know the backend URL used for rewrites.
+## Manual Production Test Checklist
+
+- Open the Vercel URL.
+- Upload a valid CSV by drag-and-drop.
+- Confirm only the first 10 rows are previewed.
+- Confirm import starts and progress appears.
+- Watch progress update from backend status polling.
+- Confirm the app navigates to `/results` only after completion.
+- Confirm imported/skipped counts match the status response.
+- Export JSON and verify all imported records are included.
+- Try a CSV with invalid/no-contact rows and confirm they are skipped.
+- Try dark mode and reload the page.
+- Check backend `/health`.
 
 ## Trade-offs
 
-- The temporary import store is in memory. This is appropriate for a stateless assignment/demo, but production multi-instance deployments should use Redis, object storage, or a database-backed job store.
-- The mock provider is deterministic and useful for testing, but it is not a replacement for a real LLM provider.
-- Real AI quality depends on model capability, prompt quality, and provider quota.
-- Very large CSV workloads would benefit from asynchronous jobs, persistent import history, and streaming progress.
+- In-memory CSV store and in-memory job store keep the assignment simple, but production should use Redis, object storage, or a database.
+- Polling is simpler than WebSockets and works well for this scope.
+- Batches run sequentially to avoid provider quota spikes.
+- The mock provider is deterministic for demos and tests, but it is not real AI.
 
-## Future Improvements
+Production improvements:
 
-- Redis-backed import state
-- Queue-based asynchronous import jobs
-- Streaming progress updates
-- Virtualized preview/results tables
-- Persistent import history
-- More provider implementations such as Gemini when SDK credentials and quota are available
+- Redis-backed import/job state
+- Durable object storage for uploaded CSVs
+- Queue and worker processes
+- Shared job state across backend instances
+- Import history and authenticated users

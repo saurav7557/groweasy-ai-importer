@@ -1,3 +1,8 @@
+"use client";
+
+import { useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -22,6 +27,22 @@ interface ResultsTableProps {
 }
 
 export function ResultsTable({ records }: ResultsTableProps) {
+  const parentRef = useRef<HTMLDivElement | null>(null);
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: records.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 64,
+    overscan: 8,
+  });
+  const virtualRows = rowVirtualizer.getVirtualItems();
+  const paddingTop = virtualRows[0]?.start ?? 0;
+  const paddingBottom =
+    virtualRows.length > 0
+      ? rowVirtualizer.getTotalSize() -
+        (virtualRows[virtualRows.length - 1]?.end ?? 0)
+      : 0;
+
   if (records.length === 0) {
     return (
       <Card className="shadow-none ring-1 ring-foreground/5">
@@ -35,7 +56,10 @@ export function ResultsTable({ records }: ResultsTableProps) {
   return (
     <Card className="overflow-hidden shadow-none ring-1 ring-foreground/5">
       <CardContent className="p-0">
-        <div className="max-h-[32rem] overflow-auto">
+        <div className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
+          Showing {records.length.toLocaleString()} imported records
+        </div>
+        <div ref={parentRef} className="max-h-[32rem] overflow-auto">
           <Table>
             <TableHeader className="sticky top-0 z-10 bg-card">
               <TableRow className="hover:bg-transparent">
@@ -48,7 +72,18 @@ export function ResultsTable({ records }: ResultsTableProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {records.map((record, index) => (
+              {paddingTop > 0 && (
+                <TableRow aria-hidden="true">
+                  <TableCell colSpan={6} style={{ height: paddingTop, padding: 0 }} />
+                </TableRow>
+              )}
+              {virtualRows.map((virtualRow) => {
+                const index = virtualRow.index;
+                const record = records[index];
+
+                if (!record) return null;
+
+                return (
                 <TableRow
                   key={`${record.email}-${record.mobile_without_country_code}-${index}`}
                 >
@@ -65,11 +100,19 @@ export function ResultsTable({ records }: ResultsTableProps) {
                     </Badge>
                   </TableCell>
                   <TableCell>{record.data_source || "-"}</TableCell>
-                  <TableCell className="max-w-sm whitespace-normal">
+                  <TableCell className="max-w-sm">
+                    <span className="line-clamp-2 whitespace-normal">
                     {record.crm_note || "-"}
+                    </span>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
+              {paddingBottom > 0 && (
+                <TableRow aria-hidden="true">
+                  <TableCell colSpan={6} style={{ height: paddingBottom, padding: 0 }} />
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </div>
