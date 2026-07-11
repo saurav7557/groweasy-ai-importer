@@ -14,8 +14,12 @@ import {
 import { createAIProvider } from "../services/ai/provider.factory";
 import { MockProvider } from "../services/ai/mock.provider";
 import { importLeads } from "../services/import/import.service";
-import { validateResponse } from "../services/validator/response.validator";
-import { CRM_DATA_SOURCES, CRM_STATUSES } from "../types/crm";
+import {
+  normalizeCrmStatus,
+  normalizeDataSource,
+  validateResponse,
+} from "../services/validator/response.validator";
+import { CRM_DATA_SOURCES, CRM_STATUSES, type CRMRecord } from "../types/crm";
 
 env.AI_PROVIDER = "mock";
 
@@ -41,6 +45,27 @@ function buildSourceRows(headers: string[], rows: string[][]): Record<string, st
       return record;
     }, {})
   );
+}
+
+function buildCrmRecord(overrides: Partial<CRMRecord> = {}): CRMRecord {
+  return {
+    created_at: "",
+    name: "Lead",
+    email: "lead@example.com",
+    country_code: "+91",
+    mobile_without_country_code: "9876543210",
+    company: "",
+    city: "",
+    state: "",
+    country: "",
+    lead_owner: "",
+    crm_status: "GOOD_LEAD_FOLLOW_UP",
+    crm_note: "",
+    data_source: "",
+    possession_time: "",
+    description: "",
+    ...overrides,
+  };
 }
 
 test.afterEach(() => {
@@ -212,6 +237,118 @@ test("multiple emails and phones keep primary fields and append extras to crm_no
   assert.equal(result[0]?.mobile_without_country_code, "9988776655");
   assert.match(result[0]?.crm_note ?? "", /Additional email: anita.work@example.com/);
   assert.match(result[0]?.crm_note ?? "", /Additional phone: \+91 9988776644/);
+});
+
+test("data_source values normalize before strict CRM validation", () => {
+  assert.equal(normalizeDataSource("Meridian Tower"), "meridian_tower");
+  assert.equal(normalizeDataSource("meridian-tower"), "meridian_tower");
+  assert.equal(normalizeDataSource("Facebook Campaign"), "");
+  assert.equal(normalizeDataSource("Google Ads"), "");
+
+  for (const source of CRM_DATA_SOURCES) {
+    assert.equal(normalizeDataSource(source), source);
+  }
+});
+
+test("crm_status formatting differences normalize before strict CRM validation", () => {
+  assert.equal(normalizeCrmStatus("good lead follow up"), "GOOD_LEAD_FOLLOW_UP");
+  assert.equal(normalizeCrmStatus("GOOD LEAD FOLLOW UP"), "GOOD_LEAD_FOLLOW_UP");
+  assert.equal(normalizeCrmStatus("follow up"), "GOOD_LEAD_FOLLOW_UP");
+  assert.equal(normalizeCrmStatus("did not connect"), "DID_NOT_CONNECT");
+  assert.equal(normalizeCrmStatus("no answer"), "DID_NOT_CONNECT");
+  assert.equal(normalizeCrmStatus("unreachable"), "DID_NOT_CONNECT");
+  assert.equal(normalizeCrmStatus("bad lead"), "BAD_LEAD");
+  assert.equal(normalizeCrmStatus("not interested"), "BAD_LEAD");
+  assert.equal(normalizeCrmStatus("rejected"), "BAD_LEAD");
+  assert.equal(normalizeCrmStatus("sale done"), "SALE_DONE");
+  assert.equal(normalizeCrmStatus("deal closed"), "SALE_DONE");
+  assert.equal(normalizeCrmStatus("converted"), "SALE_DONE");
+  assert.equal(normalizeCrmStatus("payment completed"), "SALE_DONE");
+});
+
+test("individual malformed AI records do not discard valid records in same batch", async () => {
+  env.AI_BATCH_SIZE = 20;
+  const originalTransformRows = MockProvider.prototype.transformRows;
+  let calls = 0;
+
+  MockProvider.prototype.transformRows = async () => {
+    calls += 1;
+    return [
+      ...Array.from({ length: 19 }, (_, index) =>
+        buildCrmRecord({
+          name: `Lead ${index + 1}`,
+          email: `lead${index + 1}@example.com`,
+          data_source: "Meridian Tower" as CRMRecord["data_source"],
+        })
+      ),
+      {
+        name: "Invalid structural record",
+        email: "invalid@example.com",
+        crm_status: "GOOD_LEAD_FOLLOW_UP",
+        data_source: "Facebook Campaign",
+      },
+    ] as CRMRecord[];
+  };
+
+  try {
+    const result = await importLeads(
+      Array.from({ length: 20 }, (_, index) => ({
+        cust_nm: `Lead ${index + 1}`,
+        primary_mail: `lead${index + 1}@example.com`,
+      }))
+    );
+
+    assert.equal(calls, 1);
+    assert.equal(result.imported, 19);
+    assert.equal(result.skipped, 1);
+    assert.equal(result.records[0]?.data_source, "meridian_tower");
+    assert.equal(result.batchErrors.length, 1);
+    assert.match(result.batchErrors[0] ?? "", /record 20 rejected/);
+  } finally {
+    MockProvider.prototype.transformRows = originalTransformRows;
+  }
+});
+
+test("permanently invalid individual records are skipped without retrying the batch", async () => {
+  env.AI_BATCH_SIZE = 2;
+  const originalTransformRows = MockProvider.prototype.transformRows;
+  let calls = 0;
+
+  MockProvider.prototype.transformRows = async () => {
+    calls += 1;
+    return [
+      buildCrmRecord({
+        email: "valid@example.com",
+        crm_status: "converted" as CRMRecord["crm_status"],
+        data_source: "Google Ads" as CRMRecord["data_source"],
+      }),
+      {
+        email: "missing-required-fields@example.com",
+        crm_status: "bad lead",
+        data_source: "Facebook Campaign",
+      },
+    ] as CRMRecord[];
+  };
+
+  try {
+    const result = await importLeads([
+      {
+        primary_mail: "valid@example.com",
+      },
+      {
+        primary_mail: "missing-required-fields@example.com",
+      },
+    ]);
+
+    assert.equal(calls, 1);
+    assert.equal(result.imported, 1);
+    assert.equal(result.skipped, 1);
+    assert.equal(result.records[0]?.crm_status, "SALE_DONE");
+    assert.equal(result.records[0]?.data_source, "");
+    assert.equal(result.batchErrors.length, 1);
+  } finally {
+    MockProvider.prototype.transformRows = originalTransformRows;
+  }
 });
 
 test("provider factory selects Groq provider when AI_PROVIDER is groq", () => {

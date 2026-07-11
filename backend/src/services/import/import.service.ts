@@ -9,7 +9,7 @@ import {
   hasValidCreatedAt,
   isImportableRecord,
 } from "../validator/crm-record.validator";
-import { validateResponse } from "../validator/response.validator";
+import { validateResponseRecords } from "../validator/response.validator";
 
 function getBatchSize(): number {
   return Number.isFinite(env.AI_BATCH_SIZE) && env.AI_BATCH_SIZE > 0
@@ -73,8 +73,13 @@ export async function importLeads(
           shouldRetry: isTransientError,
         }
       );
-      const validated = validateResponse(rawBatchResult);
-      const normalized = normalizeValidatedRecords(validated);
+      const validated = validateResponseRecords(rawBatchResult);
+      for (const issue of validated.issues) {
+        batchErrors.push(
+          `Batch ${index + 1}, record ${issue.index + 1} rejected: ${issue.message}`
+        );
+      }
+      const normalized = normalizeValidatedRecords(validated.records);
 
       if (normalized.length > batch.length) {
         batchErrors.push(
