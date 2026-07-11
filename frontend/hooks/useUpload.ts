@@ -31,10 +31,7 @@ export function useUpload(): UseUploadResult {
       try {
         const preview = await uploadCsv(file);
 
-        setPreviewData({
-          ...preview,
-          fileName: file.name,
-        });
+        setPreviewData(preview);
 
         router.push("/preview");
       } catch (error) {

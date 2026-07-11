@@ -49,13 +49,19 @@ export function ResultsTable({ records }: ResultsTableProps) {
             </TableHeader>
             <TableBody>
               {records.map((record, index) => (
-                <TableRow key={`${record.email}-${record.phone}-${index}`}>
-                  <TableCell>{record.full_name || "-"}</TableCell>
+                <TableRow
+                  key={`${record.email}-${record.mobile_without_country_code}-${index}`}
+                >
+                  <TableCell>{record.name || "-"}</TableCell>
                   <TableCell>{record.email || "-"}</TableCell>
-                  <TableCell>{record.phone || "-"}</TableCell>
                   <TableCell>
-                    <Badge variant={record.status === "BAD_LEAD" ? "destructive" : "secondary"}>
-                      {STATUS_LABELS[record.status]}
+                    {[record.country_code, record.mobile_without_country_code]
+                      .filter(Boolean)
+                      .join(" ") || "-"}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={record.crm_status === "BAD_LEAD" ? "destructive" : "secondary"}>
+                      {STATUS_LABELS[record.crm_status]}
                     </Badge>
                   </TableCell>
                   <TableCell>{record.data_source || "-"}</TableCell>

@@ -1,13 +1,13 @@
 export interface CsvPreviewResponse {
+  importId: string;
+  fileName: string;
   headers: string[];
   rows: string[][];
   totalRows: number;
   totalColumns: number;
 }
 
-export interface CsvPreviewState extends CsvPreviewResponse {
-  fileName: string;
-}
+export type CsvPreviewState = CsvPreviewResponse;
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -23,19 +23,28 @@ export type CRMStatus =
   | "SALE_DONE";
 
 export interface CRMRecord {
-  full_name: string;
+  created_at: string;
+  name: string;
   email: string;
-  phone: string;
-  status: CRMStatus;
-  data_source: string;
-  lead_date: string;
+  country_code: string;
+  mobile_without_country_code: string;
+  company: string;
+  city: string;
+  state: string;
+  country: string;
+  lead_owner: string;
+  crm_status: CRMStatus;
   crm_note: string;
+  data_source: string;
+  possession_time: string;
+  description: string;
 }
 
 export interface ImportResult {
   imported: number;
   skipped: number;
   records: CRMRecord[];
+  batchErrors: string[];
 }
 
 export const CSV_UPLOAD_FIELD = "file";

@@ -1,6 +1,6 @@
 import Papa from "papaparse";
 
-import type { CsvPreviewResponse } from "../types/csv";
+import type { CsvParseResult } from "../types/csv";
 import { AppError, ErrorCodes } from "../utils/errors";
 import { PREVIEW_ROW_LIMIT } from "../utils/constants";
 
@@ -14,7 +14,7 @@ function normalizeRow(row: string[], columnCount: number): string[] {
   return normalized.slice(0, columnCount);
 }
 
-export function parseCsvBuffer(buffer: Buffer): CsvPreviewResponse {
+export function parseCsvBuffer(buffer: Buffer): CsvParseResult {
   const content = buffer.toString("utf-8").trim();
 
   if (!content) {
@@ -44,13 +44,15 @@ export function parseCsvBuffer(buffer: Buffer): CsvPreviewResponse {
   const headers = headerRow.map((cell) => cell.trim());
   const totalColumns = headers.length;
   const totalRows = dataRows.length;
+  const allRows = dataRows.map((row) => normalizeRow(row, totalColumns));
   const previewRows = dataRows
     .slice(0, PREVIEW_ROW_LIMIT)
     .map((row) => normalizeRow(row, totalColumns));
 
   return {
     headers,
-    rows: previewRows,
+    previewRows,
+    allRows,
     totalRows,
     totalColumns,
   };

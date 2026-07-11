@@ -17,22 +17,30 @@ export type CRMStatus = (typeof CRM_STATUSES)[number];
 export type CRMDataSource = (typeof CRM_DATA_SOURCES)[number];
 
 export interface CRMRecord {
-  full_name: string;
+  created_at: string;
+  name: string;
   email: string;
-  phone: string;
-  status: CRMStatus;
-  data_source: CRMDataSource | "";
-  lead_date: string;
+  country_code: string;
+  mobile_without_country_code: string;
+  company: string;
+  city: string;
+  state: string;
+  country: string;
+  lead_owner: string;
+  crm_status: CRMStatus;
   crm_note: string;
+  data_source: CRMDataSource | "";
+  possession_time: string;
+  description: string;
 }
 
 export interface ImportRequestBody {
-  headers: string[];
-  rows: string[][];
+  importId: string;
 }
 
 export interface ImportResult {
   imported: number;
   skipped: number;
   records: CRMRecord[];
+  batchErrors: string[];
 }

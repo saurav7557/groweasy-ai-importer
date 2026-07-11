@@ -82,12 +82,8 @@ export async function uploadCsv(file: File): Promise<CsvPreviewResponse> {
   return payload.data;
 }
 
-export async function importCsvRows(
-  headers: string[],
-  rows: string[][]
-): Promise<ImportResult> {
+export async function importCsvById(importId: string): Promise<ImportResult> {
   return postJson<ImportResult>("/api/import", {
-    headers,
-    rows,
+    importId,
   });
 }

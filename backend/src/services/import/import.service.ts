@@ -1,11 +1,75 @@
+import { env } from "../../config/env";
+import type { CRMRecord, ImportResult } from "../../types/crm";
+import { MAX_AI_RETRY_ATTEMPTS } from "../../utils/constants";
 import { createAIProvider } from "../ai/provider.factory";
+import { createBatches } from "../batch/batch.service";
 import { mapCRMRecord } from "../mapping/crm.mapper";
-import type { CRMRecord } from "../../types/crm";
+import { isTransientError, retryWithBackoff } from "../retry/retry.service";
+import {
+  hasValidCreatedAt,
+  isImportableRecord,
+} from "../validator/crm-record.validator";
+import { validateResponse } from "../validator/response.validator";
+
+function getBatchSize(): number {
+  return Number.isFinite(env.AI_BATCH_SIZE) && env.AI_BATCH_SIZE > 0
+    ? env.AI_BATCH_SIZE
+    : 20;
+}
+
+function normalizeValidatedRecords(records: CRMRecord[]): CRMRecord[] {
+  return records
+    .map(mapCRMRecord)
+    .map((record) => ({
+      ...record,
+      created_at: hasValidCreatedAt(record) ? record.created_at : "",
+    }))
+    .filter(isImportableRecord);
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Unknown AI batch failure";
+}
 
 export async function importLeads(
   rows: Record<string, string>[]
-): Promise<CRMRecord[]> {
+): Promise<ImportResult> {
   const provider = createAIProvider();
-  const records = await provider.transformRows(rows);
-  return records.map(mapCRMRecord);
+  const batches = createBatches(rows, getBatchSize());
+  const records: CRMRecord[] = [];
+  const batchErrors: string[] = [];
+
+  for (const [index, batch] of batches.entries()) {
+    try {
+      const rawBatchResult = await retryWithBackoff(
+        () => provider.transformRows(batch),
+        {
+          attempts: MAX_AI_RETRY_ATTEMPTS,
+          initialDelayMs: 500,
+          shouldRetry: isTransientError,
+        }
+      );
+      const validated = validateResponse(rawBatchResult);
+      const normalized = normalizeValidatedRecords(validated);
+
+      if (normalized.length > batch.length) {
+        batchErrors.push(
+          `Batch ${index + 1}: provider returned more records than input rows; extra records were ignored.`
+        );
+      }
+
+      records.push(...normalized.slice(0, batch.length));
+    } catch (error) {
+      const message = `Batch ${index + 1} failed after retries: ${getErrorMessage(error)}`;
+      console.error(message);
+      batchErrors.push(message);
+    }
+  }
+
+  return {
+    imported: records.length,
+    skipped: rows.length - records.length,
+    records,
+    batchErrors,
+  };
 }

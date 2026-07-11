@@ -1,12 +1,22 @@
 # dependencies
 node_modules/
+**/node_modules/
 
 # env
 .env
-.env.*
 backend/.env
 frontend/.env
+.env.local
+.env.*.local
+backend/.env.local
+frontend/.env.local
+!.env.example
+!backend/.env.example
+!frontend/.env.example
 
 # build
 dist/
+**/dist/
 .next/
+**/.next/
+coverage/

@@ -7,13 +7,14 @@ export interface ApiResponse<T> {
 
 export function createSuccessResponse<T>(
   message: string,
-  data: T
+  data: T,
+  errors: string[] = []
 ): ApiResponse<T> {
   return {
     success: true,
     message,
     data,
-    errors: [],
+    errors,
   };
 }
 

@@ -1,17 +1,20 @@
 import { env } from "../../config/env";
+import { AppError, ErrorCodes } from "../../utils/errors";
 import type { AIProvider } from "./ai-provider";
-import { FutureGeminiProvider } from "./future-gemini.provider";
-import { FutureOpenAIProvider } from "./future-openai.provider";
 import { MockProvider } from "./mock.provider";
+import { OpenAIProvider } from "./openai.provider";
 
 export function createAIProvider(): AIProvider {
   switch (env.AI_PROVIDER) {
     case "openai":
-      return new FutureOpenAIProvider();
-    case "gemini":
-      return new FutureGeminiProvider();
+      return new OpenAIProvider();
     case "mock":
-    default:
       return new MockProvider();
+    default:
+      throw new AppError(
+        `Unsupported AI_PROVIDER "${env.AI_PROVIDER}". Use "mock" or "openai".`,
+        500,
+        ErrorCodes.INVALID_AI_PROVIDER
+      );
   }
 }

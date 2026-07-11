@@ -25,7 +25,7 @@ export function ConfirmImportButton({
         {isLoading ? (
           <>
             <LoaderCircle className="size-4 animate-spin" />
-            Importing...
+            Processing leads...
           </>
         ) : (
           "Confirm Import"

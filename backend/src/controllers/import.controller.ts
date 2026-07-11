@@ -2,17 +2,19 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 
 import { importLeads } from "../services/import/import.service";
+import {
+  deleteImportDataset,
+  getImportDataset,
+} from "../services/upload-store.service";
 import { createSuccessResponse } from "../types/api";
-import type { ImportRequestBody } from "../types/crm";
 import { asyncHandler } from "../utils/async-handler";
 import { AppError, ErrorCodes } from "../utils/errors";
 
 const ImportRequestSchema = z.object({
-  headers: z.array(z.string().trim().min(1)).min(1),
-  rows: z.array(z.array(z.string())).default([]),
+  importId: z.string().uuid(),
 });
 
-function buildRows({ headers, rows }: ImportRequestBody): Record<string, string>[] {
+function buildRows(headers: string[], rows: string[][]): Record<string, string>[] {
   return rows.map((row) =>
     headers.reduce<Record<string, string>>((record, header, index) => {
       record[header] = row[index] ?? "";
@@ -34,15 +36,27 @@ export const importController = asyncHandler(
       );
     }
 
-    const sourceRows = buildRows(parsed.data);
-    const records = await importLeads(sourceRows);
+    const dataset = getImportDataset(parsed.data.importId);
+
+    if (!dataset) {
+      throw new AppError(
+        "Import data expired or does not exist. Please upload the CSV again.",
+        404,
+        ErrorCodes.INVALID_IMPORT_ID
+      );
+    }
+
+    const sourceRows = buildRows(dataset.headers, dataset.rows);
+    const result = await importLeads(sourceRows);
+    deleteImportDataset(dataset.id);
+
+    const message =
+      result.batchErrors.length > 0
+        ? "Import completed with some skipped records."
+        : "Import completed successfully.";
 
     response.status(200).json(
-      createSuccessResponse("Import completed successfully.", {
-      imported: records.length,
-        skipped: sourceRows.length - records.length,
-      records,
-      })
+      createSuccessResponse(message, result, result.batchErrors)
     );
   }
 );

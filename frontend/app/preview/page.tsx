@@ -9,7 +9,7 @@ import { PreviewStats } from "@/components/preview/PreviewStats";
 import { PreviewTable } from "@/components/preview/PreviewTable";
 import { useCsvPreview } from "@/context/csv-preview-context";
 import { useImportResult } from "@/context/import-context";
-import { importCsvRows } from "@/services/api";
+import { importCsvById } from "@/services/api";
 
 export default function PreviewPage() {
   const router = useRouter();
@@ -33,7 +33,7 @@ export default function PreviewPage() {
       setLoading(true);
       setImportError(null);
 
-      const result = await importCsvRows(previewData.headers, previewData.rows);
+      const result = await importCsvById(previewData.importId);
       setResult(result);
       sessionStorage.setItem("importResult", JSON.stringify(result));
       router.push("/results");
@@ -74,6 +74,12 @@ export default function PreviewPage() {
             isLoading={loading}
             onConfirm={handleImport}
           />
+
+          {loading && (
+            <p className="text-center text-sm text-muted-foreground sm:text-right">
+              AI is mapping CSV fields into GrowEasy CRM records.
+            </p>
+          )}
 
           {importError && (
             <p className="text-center text-sm text-destructive sm:text-right" role="alert">

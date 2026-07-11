@@ -37,12 +37,14 @@ function parseCsvBuffer(buffer) {
     const headers = headerRow.map((cell) => cell.trim());
     const totalColumns = headers.length;
     const totalRows = dataRows.length;
+    const allRows = dataRows.map((row) => normalizeRow(row, totalColumns));
     const previewRows = dataRows
         .slice(0, constants_1.PREVIEW_ROW_LIMIT)
         .map((row) => normalizeRow(row, totalColumns));
     return {
         headers,
-        rows: previewRows,
+        previewRows,
+        allRows,
         totalRows,
         totalColumns,
     };
